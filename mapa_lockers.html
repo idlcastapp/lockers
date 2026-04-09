@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mapa de Lockers</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f3; color: #1a1a18; min-height: 100vh; }
+  .app { padding: 1rem; max-width: 960px; margin: 0 auto; }
+  .header { display: flex; align-items: center; gap: 12px; margin-bottom: 1rem; flex-wrap: wrap; padding: 1rem 0 0.5rem; }
+  .header h1 { font-size: 20px; font-weight: 600; color: #1a1a18; }
+  .tabs { display: flex; gap: 8px; }
+  .tab { padding: 7px 18px; border: 1px solid #ccc; border-radius: 8px; background: #fff; color: #666; font-size: 13px; cursor: pointer; transition: all 0.15s; }
+  .tab.active { background: #1a1a18; color: #fff; border-color: #1a1a18; font-weight: 500; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 1rem; }
+  .stat { background: #fff; border-radius: 10px; border: 1px solid #e5e5e3; padding: 12px; text-align: center; }
+  .stat-num { font-size: 24px; font-weight: 600; color: #1a1a18; }
+  .stat-num.occ { color: #D85A30; }
+  .stat-num.free { color: #639922; }
+  .stat-label { font-size: 11px; color: #888; margin-top: 2px; }
+  .legend { display: flex; gap: 16px; margin-bottom: 1rem; flex-wrap: wrap; }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #666; }
+  .dot { width: 12px; height: 12px; border-radius: 3px; }
+  .dot-occ { background: #D85A30; }
+  .dot-free { background: #639922; }
+  .dot-screen { background: #444; }
+  .loading { text-align: center; padding: 2rem; color: #888; font-size: 14px; }
+  .error-msg { background: #fff3f3; border: 1px solid #f5c1c1; border-radius: 8px; padding: 1rem; color: #a32d2d; font-size: 13px; margin-bottom: 1rem; }
+  .locker-wrap { overflow-x: auto; padding-bottom: 8px; }
+  .locker-grid { display: inline-grid; gap: 4px; }
+  .cell { width: 54px; height: 34px; border-radius: 7px; border: 1px solid #ddd; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; cursor: pointer; transition: transform 0.12s; user-select: none; }
+  .cell:hover { transform: scale(1.1); z-index: 2; position: relative; }
+  .cell.occupied { background: #F0997B; border-color: #D85A30; color: #4A1B0C; }
+  .cell.free { background: #C0DD97; border-color: #639922; color: #173404; }
+  .cell.screen { background: #2C2C2A; border-color: #444; color: #888; cursor: default; font-size: 9px; }
+  .cell.screen:hover { transform: none; }
+
+  /* Modal */
+  .overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 200; align-items: center; justify-content: center; padding: 1rem; }
+  .overlay.open { display: flex; }
+  .modal { background: #fff; border-radius: 14px; border: 1px solid #e5e5e3; padding: 1.5rem; width: 700px; max-width: 100%; max-height: 85vh; overflow-y: auto; }
+  .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+  .modal-title { font-size: 17px; font-weight: 600; }
+  .close-btn { background: #f1f1ef; border: none; border-radius: 50%; width: 28px; height: 28px; font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; color: #666; }
+  .badge { display: inline-block; padding: 4px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; margin-bottom: 1rem; }
+  .badge-occ { background: #FAECE7; color: #993C1D; }
+  .badge-free { background: #EAF3DE; color: #3B6D11; }
+  .device-card { background: #f9f9f7; border-radius: 10px; border: 1px solid #e5e5e3; padding: 12px; margin-bottom: 8px; }
+  .device-card:last-child { margin-bottom: 0; }
+  .device-row { display: flex; justify-content: space-between; align-items: baseline; padding: 4px 0; border-bottom: 1px solid #f0f0ee; }
+  .device-row:last-child { border-bottom: none; }
+  .device-label { font-size: 11px; color: #888; text-transform: uppercase; letter-spacing: 0.04em; }
+  .device-value { font-size: 13px; font-weight: 500; color: #1a1a18; text-align: right; max-width: 60%; word-break: break-all; }
+  .device-value.mono { font-family: 'Courier New', monospace; font-size: 11px; }
+  .empty-msg { color: #888; font-size: 14px; padding: 0.5rem 0; }
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 5px; font-size: 11px; font-weight: 600; margin-left: 4px; }
+  .tag-si { background: #EAF3DE; color: #3B6D11; }
+  .tag-no { background: #f1f1ef; color: #888; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="header">
+    <h1>📦 Mapa de Lockers</h1>
+    <div class="tabs">
+      <button class="tab active" onclick="switchLocker('Ubi1')">Locker 1</button>
+      <button class="tab" onclick="switchLocker('Ubi2')">Locker 2</button>
+    </div>
+  </div>
+
+  <div id="error-area"></div>
+  <div class="stats" id="stats">
+    <div class="stat"><div class="stat-num">—</div><div class="stat-label">Celdas totales</div></div>
+    <div class="stat"><div class="stat-num occ">—</div><div class="stat-label">Ocupadas</div></div>
+    <div class="stat"><div class="stat-num free">—</div><div class="stat-label">Libres</div></div>
+  </div>
+
+  <div class="legend">
+    <div class="legend-item"><div class="dot dot-occ"></div> Ocupada</div>
+    <div class="legend-item"><div class="dot dot-free"></div> Libre</div>
+    <div class="legend-item"><div class="dot dot-screen"></div> Pantalla LCD</div>
+  </div>
+
+  <div id="loading" class="loading">Cargando datos desde Google Sheets...</div>
+  <div class="locker-wrap"><div id="locker-grid" class="locker-grid"></div></div>
+</div>
+
+<div class="overlay" id="overlay" onclick="closeOverlay(event)">
+  <div class="modal" id="modal"></div>
+</div>
+
+<script>
+const SHEET_ID = '1yZv9E9nZ2ine8zP-KjrwE54Da_wwsOMryLb9uoe0X1s';
+
+const LAYOUTS = {
+  Ubi1: [
+    ['c0', 'c18','c36','c54','c72'],
+    ['c1', 'c19','c37','c55','c73'],
+    ['c2', 'c20','c38','c56','c74'],
+    ['c3', 'c21','c39','c57','SCREEN'],
+    ['c4', 'c22','c40','c58','SCREEN'],
+    ['c5', 'c23','c41','c59','SCREEN'],
+    ['c6', 'c24','c42','c64','c75'],
+    ['c7', 'c25','c43','c65','c80'],
+    ['c8', 'c26','c48','c66','c81'],
+    ['c9', 'c27','c49','c67','c82'],
+    ['c10','c32','c50','c68','c83'],
+    ['c11','c33','c51','c69','c84'],
+    ['c16','c34','c52','c70','c85'],
+    ['c17','c35','c53','c71','c86'],
+  ],
+  Ubi2: [
+    ['c0', 'c16','c34','c52','c70','c88','c112','c130'],
+    ['c1', 'c17','c35','c53','c71','c89','c113','c131'],
+    ['c2', 'c18','c36','c54','c72','c90','c114','c132'],
+    ['SCREEN','c19','c37','c55','c73','c91','c115','c133'],
+    ['SCREEN','c20','c38','c56','c74','c96','c116','c134'],
+    ['SCREEN','c21','c39','c57','c75','c97','c117','c135'],
+    ['c3',    'c22','c40','c58','c80','c98','c118','c136'],
+    ['c4',    'c23','c41','c59','c81','c99','c119','c137'],
+    ['c5',    'c24','c42','c64','c82','c100','c120','c138'],
+    ['c6',    'c25','c43','c65','c83','c101','c121','c139'],
+    ['c7',    'c26','c48','c66','c84','c102','c122','c144'],
+    ['c8',    'c27','c49','c67','c85','c103','c123','c145'],
+    ['c9',    'c32','c50','c68','c86','c104','c128','c146'],
+    ['c10',   'c33','c51','c69','c87','c105','c129','c147'],
+  ]
+};
+
+let currentLocker = 'Ubi1';
+let allData = [];
+
+const MODELOS = {
+  'ID_01': 'MC91', 'ID_02': 'MC92', 'ID_03': 'MC93', 'ID_04': 'MC94',
+  'ID_05': 'WT41 N0', 'ID_06': 'WT63', 'ID_07': 'RS5000', 'ID_08': 'RS5100',
+  'ID_09': 'ZQ630', 'ID_10': 'ZM400', 'ID_11': 'ZT410', 'ID_12': 'ZT411',
+  'ID_13': 'ZT420', 'ID_14': 'ZT421', 'ID_15': 'LI4278', 'ID_16': 'MC93SC',
+  'ID_17': 'RS5000X', 'ID_18': 'MC34', 'ID_19': 'PA768', 'ID_20': 'ZC11'
+};
+
+const TIPOS = {
+  'ID_01': 'Pistola', 'ID_02': 'Pistola', 'ID_03': 'Pistola', 'ID_04': 'Pistola',
+  'ID_05': 'Check-Picker', 'ID_06': 'Check-Picker', 'ID_07': 'Lector Laser', 'ID_08': 'Lector Laser',
+  'ID_09': 'Impresora', 'ID_10': 'Impresora', 'ID_11': 'Impresora', 'ID_12': 'Impresora',
+  'ID_13': 'Impresora', 'ID_14': 'Impresora', 'ID_15': 'Escáner', 'ID_16': 'Pistola',
+  'ID_17': 'Lector Laser', 'ID_18': 'Pistola', 'ID_19': 'PDA', 'ID_20': 'Impresora'
+};
+
+function formatDate(val) {
+  if (!val) return '—';
+  const s = String(val);
+  const d = new Date(s);
+  if (isNaN(d)) return s;
+  const dd = String(d.getDate()).padStart(2,'0');
+  const mm = String(d.getMonth()+1).padStart(2,'0');
+  const yyyy = d.getFullYear();
+  return dd + '/' + mm + '/' + yyyy;
+}
+
+async function loadData() {
+  document.getElementById('loading').style.display = 'block';
+  document.getElementById('error-area').innerHTML = '';
+  try {
+    const url = 'https://script.google.com/macros/s/AKfycbyGtHb0HZVw6UuH5K-BBRcbhM0B44Sfrcxvg2yD69xwmF52vGXQkekcXU2vu7iSBxPW/exec';
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('No se pudo conectar con el servidor');
+    allData = await res.json();
+    document.getElementById('loading').style.display = 'none';
+    renderLocker(currentLocker);
+  } catch(e) {
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('error-area').innerHTML = '<div class="error-msg">No se pudieron cargar los datos: ' + e.message + '.</div>';
+    renderLocker(currentLocker);
+  }
+}
+
+function getItems(cell, locker) {
+  return allData.filter(r => {
+    const ubi = (r['UBI'] || '').trim();
+    const loc = (r['CACION'] || '').trim();
+    return ubi === cell && loc === locker;
+  });
+}
+
+function renderLocker(locker) {
+  const layout = LAYOUTS[locker];
+  const cols = layout[0].length;
+  const grid = document.getElementById('locker-grid');
+  grid.innerHTML = '';
+  grid.style.gridTemplateColumns = `repeat(${cols}, 54px)`;
+
+  let total = 0, occupied = 0;
+
+  layout.forEach(row => {
+    row.forEach(cell => {
+      const div = document.createElement('div');
+      div.className = 'cell';
+      if (!cell) {
+        div.style.visibility = 'hidden';
+        div.className = 'cell';
+      } else if (cell === 'SCREEN') {
+        div.classList.add('screen');
+        div.textContent = 'LCD';
+      } else {
+        total++;
+        const items = getItems(cell, locker);
+        if (items.length > 0) { div.classList.add('occupied'); occupied++; }
+        else { div.classList.add('free'); }
+        div.textContent = cell;
+        div.title = items.length > 0 ? `${items.length} herramienta(s)` : 'Libre';
+        div.addEventListener('click', () => showModal(cell, locker, items));
+      }
+      grid.appendChild(div);
+    });
+  });
+
+  const free = total - occupied;
+  document.getElementById('stats').innerHTML = `
+    <div class="stat"><div class="stat-num">${total}</div><div class="stat-label">Celdas totales</div></div>
+    <div class="stat"><div class="stat-num occ">${occupied}</div><div class="stat-label">Ocupadas</div></div>
+    <div class="stat"><div class="stat-num free">${free}</div><div class="stat-label">Libres</div></div>
+  `;
+}
+
+function tag(val) {
+  const v = String(val || '').toUpperCase();
+  if (v === 'SI' || v === 'YES') return `<span class="tag tag-si">SI</span>`;
+  if (v === 'NO') return `<span class="tag tag-no">NO</span>`;
+  return val ? `<span class="tag tag-si">${val}</span>` : `<span class="tag tag-no">—</span>`;
+}
+
+function showModal(cell, locker, items) {
+  const lockerName = locker === 'Ubi1' ? 'Locker 1' : 'Locker 2';
+  let html = `
+    <div class="modal-header">
+      <div class="modal-title">Ubicación ${cell} &mdash; ${lockerName}</div>
+      <button class="close-btn" onclick="document.getElementById('overlay').classList.remove('open')">✕</button>
+    </div>
+    <span class="badge ${items.length > 0 ? 'badge-occ' : 'badge-free'}">
+      ${items.length > 0 ? `${items.length} herramienta${items.length > 1 ? 's' : ''} asignada${items.length > 1 ? 's' : ''}` : 'Ubicación libre'}
+    </span>
+  `;
+
+  if (items.length > 0) {
+    items.forEach(item => {
+      const modeloId = item['MODELO'] || '';
+      const modeloNombre = MODELOS[modeloId] || modeloId;
+      const modeloTipo = TIPOS[modeloId] || '—';
+      html += `<div class="device-card">
+        <div class="device-row"><span class="device-label">Modelo</span><span class="device-value">${modeloNombre} <span style="font-size:11px;color:#888;">(${modeloTipo})</span></span></div>
+        <div class="device-row"><span class="device-label">Nº Serie</span><span class="device-value mono">${item['NS'] || '—'}</span></div>
+        <div class="device-row"><span class="device-label">ID Completo</span><span class="device-value mono" style="font-size:11px;">${item['ID_COMPLETO'] || '—'}</span></div>
+        <div class="device-row"><span class="device-label">SOTI</span><span class="device-value">${tag(item['SOTI'])}</span></div>
+        <div class="device-row"><span class="device-label">RFID</span><span class="device-value">${tag(item['RFID'])}</span></div>
+        <div class="device-row"><span class="device-label">Android</span><span class="device-value">${item['ANDROID'] || '—'}</span></div>
+        <div class="device-row"><span class="device-label">Activo</span><span class="device-value">${tag(item['ACTIVO'])}</span></div>
+        <div class="device-row"><span class="device-label">Inventario</span><span class="device-value">${formatDate(item['INVENTARIO'])}</span></div>
+      </div>`;
+    });
+  } else {
+    html += `<p class="empty-msg">Esta Ubicación no tiene ninguna herramienta asignada actualmente.</p>`;
+  }
+
+  document.getElementById('modal').innerHTML = html;
+  document.getElementById('overlay').classList.add('open');
+}
+
+function closeOverlay(e) {
+  if (e.target === document.getElementById('overlay')) {
+    document.getElementById('overlay').classList.remove('open');
+  }
+}
+
+function switchLocker(locker) {
+  currentLocker = locker;
+  document.querySelectorAll('.tab').forEach((t, i) => {
+    t.classList.toggle('active', (i === 0 && locker === 'Ubi1') || (i === 1 && locker === 'Ubi2'));
+  });
+  renderLocker(locker);
+}
+
+loadData();
+</script>
+</body>
+</html>
