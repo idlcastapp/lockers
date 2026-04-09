@@ -57,6 +57,15 @@
   .tag { display: inline-block; padding: 2px 8px; border-radius: 5px; font-size: 11px; font-weight: 600; margin-left: 4px; }
   .tag-si { background: #EAF3DE; color: #3B6D11; }
   .tag-no { background: #f1f1ef; color: #888; }
+
+  /* Sección ubicaciones libres */
+  .section-title { font-size: 16px; font-weight: 600; color: #1a1a18; margin: 1.5rem 0 0.75rem; padding-top: 1.5rem; border-top: 1px solid #e5e5e3; }
+  .group-title { font-size: 13px; font-weight: 600; color: #555; margin: 1rem 0 0.5rem; text-transform: uppercase; letter-spacing: 0.05em; }
+  .loc-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 0.5rem; }
+  .loc-btn { padding: 7px 14px; border-radius: 8px; border: 1px solid #ddd; background: #fff; font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.15s; color: #1a1a18; }
+  .loc-btn:hover { background: #f0f0ee; transform: scale(1.04); }
+  .loc-btn.has-items { background: #F0997B; border-color: #D85A30; color: #4A1B0C; }
+  .loc-btn.no-items { background: #C0DD97; border-color: #639922; color: #173404; }
 </style>
 </head>
 <body>
@@ -84,6 +93,21 @@
 
   <div id="loading" class="loading">Cargando datos desde Google Sheets...</div>
   <div class="locker-wrap"><div id="locker-grid" class="locker-grid"></div></div>
+  <!-- Sección ubicaciones libres -->
+  <div class="section-title">📍 Otras Ubicaciones</div>
+
+  <div class="group-title">🏢 Zona A5</div>
+  <div class="loc-grid" id="group-a5"></div>
+
+  <div class="group-title">🖨️ Zebras</div>
+  <div class="loc-grid" id="group-zebras"></div>
+
+  <div class="group-title">🗂️ Mesas</div>
+  <div class="loc-grid" id="group-mesas"></div>
+
+  <div class="group-title">🏭 Otras</div>
+  <div class="loc-grid" id="group-otras"></div>
+
 </div>
 
 <div class="overlay" id="overlay" onclick="closeOverlay(event)">
@@ -158,6 +182,87 @@ function formatDate(val) {
   return dd + '/' + mm + '/' + yyyy;
 }
 
+const OTRAS_UBICACIONES = {
+  'a5': [
+    'A5 Mesa Cargas', 'A5 Finalizado', 'A5 Mesa Silo', 'A5 Pequeños', 'A5 Copacking'
+  ],
+  'zebras': [
+    'Zebra 4 Lanzamiento', 'Zebra 5 Mesa Repos', 'Zebra 6 Lanzamiento', 'Zebra 7 Lanzamiento'
+  ],
+  'mesas': [
+    'Mesa Salidas C2', 'Mesa Incoming', 'Mesa Copacking', 'Mesa EOS', 'Mesa PPD',
+    'Mesa Valentina', 'Mesa Entradas Especiales', 'Mesa e-COM Abajo', 'Mesa Roturas',
+    'Mesa Entradas C2', 'Mesa Incompletos', 'Mesa Sandra e-COM'
+  ],
+  'otras': [
+    'Muelle 10', 'Oficina In&Out', 'Oficina Copacking', 'Finalizado', 'IT',
+    'Logistica', 'Castellar 2', 'Salida Silo OUT1'
+  ]
+};
+
+function getItemsByUbicacion(ubicacion) {
+  return allData.filter(r => {
+    const ubi = (r['UBICACION'] || '').trim();
+    return ubi === ubicacion;
+  });
+}
+
+function renderOtras() {
+  const groupMap = {
+    'a5': 'group-a5',
+    'zebras': 'group-zebras',
+    'mesas': 'group-mesas',
+    'otras': 'group-otras'
+  };
+  Object.entries(OTRAS_UBICACIONES).forEach(([group, locs]) => {
+    const container = document.getElementById(groupMap[group]);
+    if (!container) return;
+    container.innerHTML = '';
+    locs.forEach(loc => {
+      const items = getItemsByUbicacion(loc);
+      const btn = document.createElement('button');
+      btn.className = 'loc-btn ' + (items.length > 0 ? 'has-items' : 'no-items');
+      btn.textContent = loc + (items.length > 0 ? ' (' + items.length + ')' : '');
+      btn.title = items.length > 0 ? items.length + ' herramienta(s)' : 'Libre';
+      btn.addEventListener('click', () => showModalOtra(loc, items));
+      container.appendChild(btn);
+    });
+  });
+}
+
+function showModalOtra(ubicacion, items) {
+  let html = `
+    <div class="modal-header">
+      <div class="modal-title">📍 ${ubicacion}</div>
+      <button class="close-btn" onclick="document.getElementById('overlay').classList.remove('open')">✕</button>
+    </div>
+    <span class="badge ${items.length > 0 ? 'badge-occ' : 'badge-free'}">
+      ${items.length > 0 ? items.length + ' herramienta' + (items.length > 1 ? 's' : '') + ' asignada' + (items.length > 1 ? 's' : '') : 'Ubicación libre'}
+    </span>
+  `;
+  if (items.length > 0) {
+    items.forEach(item => {
+      const modeloId = item['MODELO'] || '';
+      const modeloNombre = MODELOS[modeloId] || modeloId;
+      const modeloTipo = TIPOS[modeloId] || '—';
+      html += `<div class="device-card">
+        <div class="device-row"><span class="device-label">Modelo</span><span class="device-value">${modeloNombre} <span style="font-size:11px;color:#888;">(${modeloTipo})</span></span></div>
+        <div class="device-row"><span class="device-label">Nº Serie</span><span class="device-value mono">${item['NS'] || '—'}</span></div>
+        <div class="device-row"><span class="device-label">ID Completo</span><span class="device-value mono" style="font-size:11px;">${item['ID_COMPLETO'] || '—'}</span></div>
+        <div class="device-row"><span class="device-label">SOTI</span><span class="device-value">${tag(item['SOTI'])}</span></div>
+        <div class="device-row"><span class="device-label">RFID</span><span class="device-value">${tag(item['RFID'])}</span></div>
+        <div class="device-row"><span class="device-label">Android</span><span class="device-value">${item['ANDROID'] || '—'}</span></div>
+        <div class="device-row"><span class="device-label">Activo</span><span class="device-value">${tag(item['ACTIVO'])}</span></div>
+        <div class="device-row"><span class="device-label">Inventario</span><span class="device-value">${formatDate(item['INVENTARIO'])}</span></div>
+      </div>`;
+    });
+  } else {
+    html += `<p class="empty-msg">Esta ubicación no tiene ninguna herramienta asignada actualmente.</p>`;
+  }
+  document.getElementById('modal').innerHTML = html;
+  document.getElementById('overlay').classList.add('open');
+}
+
 async function loadData() {
   document.getElementById('loading').style.display = 'block';
   document.getElementById('error-area').innerHTML = '';
@@ -168,6 +273,7 @@ async function loadData() {
     allData = await res.json();
     document.getElementById('loading').style.display = 'none';
     renderLocker(currentLocker);
+    renderOtras();
   } catch(e) {
     document.getElementById('loading').style.display = 'none';
     document.getElementById('error-area').innerHTML = '<div class="error-msg">No se pudieron cargar los datos: ' + e.message + '.</div>';
